@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>祕密的偶像公主 RING 1 彈 - 本機管理後台</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <div class="max-w-6xl mx-auto px-4 py-8">
+    <!-- 頂部標題列 -->
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-bold text-pink-600">祕密的偶像公主 RING 1 彈</h1>
+        <p class="text-sm text-slate-500">純前端本機管理後台（免試算表、免授權，資料僅存於瀏覽器）</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <a href="index.html" class="px-4 py-2 rounded-lg bg-white border border-slate-200 text-sm font-medium hover:bg-slate-100 transition">
+          ← 返回抽卡頁面
+        </a>
+        <button id="exportJsonBtn" class="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 transition">
+          匯出 JSON 備份
+        </button>
+        <button id="exportCsvBtn" class="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 transition">
+          匯出 CSV (Excel)
+        </button>
+      </div>
+    </header>
+
+    <!-- KPI 統計卡片 -->
+    <section class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-100">
+        <div class="text-xs text-slate-500 mb-1">總抽卡數</div>
+        <div id="kpiTotal" class="text-2xl font-bold text-slate-800">0</div>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-pink-100">
+        <div class="text-xs text-pink-500 mb-1">4★ 簽卡</div>
+        <div id="kpiSig" class="text-2xl font-bold text-pink-600">0</div>
+        <div id="kpiSigRate" class="text-xs text-slate-400">0.0%</div>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-amber-100">
+        <div class="text-xs text-amber-500 mb-1">4★ 普卡</div>
+        <div id="kpiNorm4" class="text-2xl font-bold text-amber-600">0</div>
+        <div id="kpiNorm4Rate" class="text-xs text-slate-400">0.0%</div>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-purple-100">
+        <div class="text-xs text-purple-500 mb-1">3★</div>
+        <div id="kpiR3" class="text-2xl font-bold text-purple-600">0</div>
+        <div id="kpiR3Rate" class="text-xs text-slate-400">0.0%</div>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-sky-100 col-span-2 md:col-span-1">
+        <div class="text-xs text-sky-500 mb-1">2★ / 圖鑑收集</div>
+        <div id="kpiR2" class="text-2xl font-bold text-sky-600">0</div>
+        <div id="kpiCollected" class="text-xs text-slate-400">收集 0 / 61</div>
+      </div>
+    </section>
+
+    <!-- 匯入與合併工具區 -->
+    <section class="bg-white rounded-xl shadow-sm border border-slate-100 p-5 mb-6">
+      <h2 class="text-base font-semibold mb-2">匯入 / 合併抽卡紀錄（JSON）</h2>
+      <p class="text-xs text-slate-500 mb-3">可選擇上傳從本機或朋友那邊匯出的 <code>.json</code> 檔案，將多份紀錄合併統計。</p>
+      <div class="flex flex-wrap items-center gap-3">
+        <label class="px-4 py-2 rounded-lg bg-slate-800 text-white text-sm font-medium cursor-pointer hover:bg-slate-900 transition">
+          選擇 JSON 檔案合併
+          <input id="importFileInput" type="file" accept=".json,application/json" class="hidden" />
+        </label>
+        <button id="reloadLocalBtn" class="px-4 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-medium hover:bg-slate-200 transition">
+          重新讀取本機紀錄
+        </button>
+        <button id="clearViewBtn" class="px-4 py-2 rounded-lg bg-rose-50 text-rose-600 text-sm font-medium hover:bg-rose-100 transition">
+          清空目前檢視
+        </button>
+        <span id="statusMsg" class="text-xs text-emerald-600 font-medium"></span>
+      </div>
+    </section>
+
+    <!-- 持有卡片明細表 -->
+    <section class="bg-white rounded-xl shadow-sm border border-slate-100 p-5">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+        <h2 class="text-base font-semibold">卡片持有統計排行</h2>
+        <div class="flex gap-2">
+          <select id="rarityFilter" class="px-3 py-1.5 rounded-lg border border-slate-200 text-sm">
+            <option value="all">全部星等</option>
+            <option value="4★簽卡">4★簽卡</option>
+            <option value="4★普卡">4★普卡</option>
+            <option value="3★">3★</option>
+            <option value="2★">2★</option>
+          </select>
+          <input id="searchInput" type="text" placeholder="搜尋編號、角色或卡名..." class="px-3 py-1.5 rounded-lg border border-slate-200 text-sm w-48" />
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left border-collapse">
+          <thead>
+            <tr class="border-b border-slate-200 text-slate-500">
+              <th class="py-2 px-3">編號</th>
+              <th class="py-2 px-3">角色</th>
+              <th class="py-2 px-3">卡名</th>
+              <th class="py-2 px-3">星等</th>
+              <th class="py-2 px-3 text-right">持有數量</th>
+              <th class="py-2 px-3 text-right">佔總抽數比例</th>
+            </tr>
+          </thead>
+          <tbody id="cardTableBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "idol_princess_ring1_v2";
+
+    // RING 第 1 彈 61 張完整卡表
+    const RING1_CARDS = [
+      // 4★ 簽卡 (5張)
+      { id: "35-S", character: "陽葵", name: "寶石人氣螢光幻彩紅寶石（簽卡）", rarity: "4★簽卡" },
+      { id: "36-S", character: "美月", name: "寶石人氣螢光幻彩藍寶石（簽卡）", rarity: "4★簽卡" },
+      { id: "37-S", character: "茱莉亞", name: "寶石人氣螢光幻彩鑽石（簽卡）", rarity: "4★簽卡" },
+      { id: "38-S", character: "愛琉", name: "寶石人氣螢光幻彩海藍寶石（簽卡）", rarity: "4★簽卡" },
+      { id: "40-S", character: "美月", name: "友誼之星大賽藍（簽卡）", rarity: "4★簽卡" },
+      // 4★ 普卡 (22張)
+      { id: "35", character: "陽葵", name: "寶石人氣螢光幻彩紅寶石", rarity: "4★普卡" },
+      { id: "36", character: "美月", name: "寶石人氣螢光幻彩藍寶石", rarity: "4★普卡" },
+      { id: "37", character: "茱莉亞", name: "寶石人氣螢光幻彩鑽石", rarity: "4★普卡" },
+      { id: "38", character: "愛琉", name: "寶石人氣螢光幻彩海藍寶石", rarity: "4★普卡" },
+      { id: "39", character: "陽葵", name: "友誼之星大賽粉紅", rarity: "4★普卡" },
+      { id: "40", character: "美月", name: "友誼之星大賽藍", rarity: "4★普卡" },
+      { id: "41", character: "櫻", name: "Quartet STAR人氣螢光幻彩紅心玫瑰", rarity: "4★普卡" },
+      { id: "42", character: "珠希", name: "Quartet STAR人氣螢光幻彩黑桃鮮紅", rarity: "4★普卡" },
+      { id: "43", character: "愛里", name: "Quartet STAR人氣螢光幻彩方塊熊", rarity: "4★普卡" },
+      { id: "44", character: "琳琳", name: "Quartet STAR人氣螢光幻彩梅花糖果", rarity: "4★普卡" },
+      { id: "45", character: "紡（公主版本）", name: "閃耀水母潔白", rarity: "4★普卡" },
+      { id: "46", character: "茱莉亞", name: "狂熱惡魔", rarity: "4★普卡" },
+      { id: "47", character: "愛琉", name: "狂熱天使", rarity: "4★普卡" },
+      { id: "48", character: "茱莉亞", name: "超可愛丹寧風", rarity: "4★普卡" },
+      { id: "49", character: "愛琉", name: "超可愛丹寧風愛心", rarity: "4★普卡" },
+      { id: "50", character: "紡", name: "童話天方夜譚", rarity: "4★普卡" },
+      { id: "51", character: "千依", name: "童話天方夜譚", rarity: "4★普卡" },
+      { id: "52", character: "陽葵", name: "清新檸檬粉紅", rarity: "4★普卡" },
+      { id: "53", character: "美月", name: "清新檸檬藍", rarity: "4★普卡" },
+      { id: "54", character: "茱莉亞", name: "生日快樂！茱莉亞", rarity: "4★普卡" },
+      { id: "55", character: "愛琉", name: "生日快樂！愛琉", rarity: "4★普卡" },
+      { id: "56", character: "琳琳", name: "生日快樂！琳琳", rarity: "4★普卡" },
+      // 3★ (19張: 16-34)
+      ...Array.from({ length: 19 }, (_, i) => ({
+        id: String(16 + i),
+        character: "3★角色",
+        name: `RING 1彈 #${16 + i}`,
+        rarity: "3★"
+      })),
+      // 2★ (15張: 1-15)
+      ...Array.from({ length: 15 }, (_, i) => ({
+        id: String(1 + i),
+        character: "2★角色",
+        name: `RING 1彈 #${1 + i}`,
+        rarity: "2★"
+      }))
+    ];
+
+    let ownedMap = {};
+
+    function setStatus(msg) {
+      const el = document.getElementById("statusMsg");
+      el.textContent = msg;
+      setTimeout(() => { if (el.textContent === msg) el.textContent = ""; }, 3500);
+    }
+
+    function loadLocal() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          ownedMap = {};
+          setStatus("目前瀏覽器尚無本機抽卡紀錄");
+          return;
+        }
+        const parsed = JSON.parse(raw);
+        ownedMap = parsed.owned || parsed || {};
+        setStatus("已重新讀取本機紀錄");
+      } catch (e) {
+        ownedMap = {};
+        setStatus("讀取本機紀錄失敗");
+      }
+      render();
+    }
+
+    function render() {
+      let total = 0, sig = 0, norm4 = 0, r3 = 0, r2 = 0, collected = 0;
+
+      const list = RING1_CARDS.map(c => {
+        const count = Number(ownedMap[c.id] || 0);
+        if (count > 0) collected++;
+        total += count;
+        if (c.rarity === "4★簽卡") sig += count;
+        else if (c.rarity === "4★普卡") norm4 += count;
+        else if (c.rarity === "3★") r3 += count;
+        else r2 += count;
+        return { ...c, count };
+      });
+
+      const pct = n => total > 0 ? ((n / total) * 100).toFixed(1) + "%" : "0.0%";
+      document.getElementById("kpiTotal").textContent = total;
+      document.getElementById("kpiSig").textContent = sig;
+      document.getElementById("kpiSigRate").textContent = pct(sig);
+      document.getElementById("kpiNorm4").textContent = norm4;
+      document.getElementById("kpiNorm4Rate").textContent = pct(norm4);
+      document.getElementById("kpiR3").textContent = r3;
+      document.getElementById("kpiR3Rate").textContent = pct(r3);
+      document.getElementById("kpiR2").textContent = r2;
+      document.getElementById("kpiCollected").textContent = `收集 ${collected} / ${RING1_CARDS.length}`;
+
+      const rarityFilter = document.getElementById("rarityFilter").value;
+      const keyword = document.getElementById("searchInput").value.trim().toLowerCase();
+
+      const filtered = list
+        .filter(c => rarityFilter === "all" || c.rarity === rarityFilter)
+        .filter(c => !keyword || c.id.toLowerCase().includes(keyword) || c.character.toLowerCase().includes(keyword) || c.name.toLowerCase().includes(keyword))
+        .sort((a, b) => b.count - a.count || a.id.localeCompare(b.id, undefined, { numeric: true }));
+
+      const tbody = document.getElementById("cardTableBody");
+      tbody.innerHTML = filtered.map(c => {
+        const badgeColor =
+          c.rarity === "4★簽卡" ? "bg-pink-100 text-pink-700" :
+          c.rarity === "4★普卡" ? "bg-amber-100 text-amber-700" :
+          c.rarity === "3★" ? "bg-purple-100 text-purple-700" : "bg-sky-100 text-sky-700";
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-2 px-3 font-mono text-xs text-slate-600">${c.id}</td>
+            <td class="py-2 px-3">${c.character}</td>
+            <td class="py-2 px-3">${c.name}</td>
+            <td class="py-2 px-3"><span class="px-2 py-0.5 rounded-full text-xs font-medium ${badgeColor}">${c.rarity}</span></td>
+            <td class="py-2 px-3 text-right font-semibold">${c.count}</td>
+            <td class="py-2 px-3 text-right text-slate-500">${pct(c.count)}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    document.getElementById("rarityFilter").addEventListener("change", render);
+    document.getElementById("searchInput").addEventListener("input", render);
+    document.getElementById("reloadLocalBtn").addEventListener("click", loadLocal);
+
+    document.getElementById("clearViewBtn").addEventListener("click", () => {
+      ownedMap = {};
+      render();
+      setStatus("已清空目前檢視（不影響本機原始紀錄）");
+    });
+
+    document.getElementById("importFileInput").addEventListener("change", e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const data = JSON.parse(ev.target.result);
+          const incoming = data.owned || data;
+          Object.entries(incoming).forEach(([id, n]) => {
+            const count = Number(n || 0);
+            if (count > 0) ownedMap[id] = (ownedMap[id] || 0) + count;
+          });
+          render();
+          setStatus("已成功合併匯入的 JSON 紀錄！");
+        } catch {
+          setStatus("JSON 格式錯誤，無法匯入");
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = "";
+    });
+
+    document.getElementById("exportJsonBtn").addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify({ owned: ownedMap, exportedAt: new Date().toISOString() }, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "idol_princess_ring1_backup.json";
+      a.click();
+    });
+
+    document.getElementById("exportCsvBtn").addEventListener("click", () => {
+      const header = ["卡片編號", "角色", "卡名", "星等", "持有數量"];
+      const rows = RING1_CARDS.map(c => [c.id, c.character, c.name, c.rarity, ownedMap[c.id] || 0]);
+      const csv = "\uFEFF" + [header, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "idol_princess_ring1_stats.csv";
+      a.click();
+    });
+
+    loadLocal();
+  </script>
+</body>
+</html>
