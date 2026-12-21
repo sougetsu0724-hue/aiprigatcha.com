@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>祕密的偶像公主 - 卡牌抽獎紀錄與機率預測系統</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['"Zen Maru Gothic"', '"Noto Sans TC"', 'sans-serif'] }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background: linear-gradient(135deg, #FFF0F7 0%, #F4EEFF 50%, #FFF9EC 100%);
+      background-attachment: fixed;
+      color: #422F52;
+    }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(14px);
+      border: 1.5px solid rgba(255, 255, 255, 0.95);
+      box-shadow: 0 12px 30px -10px rgba(212, 130, 195, 0.22);
+    }
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #F3B3D0; border-radius: 999px; }
+    .pill-btn { transition: transform 0.12s ease; }
+    .pill-btn:active { transform: scale(0.95); }
+  </style>
+</head>
+<body class="min-h-screen pb-14">
+  <div id="toast" class="fixed top-5 right-5 z-50 transition-all duration-300 -translate-y-24 opacity-0 pointer-events-none">
+    <div id="toastInner" class="px-5 py-3 rounded-2xl shadow-xl border text-sm font-bold bg-white text-pink-600 border-pink-200"></div>
+  </div>
+
+  <div id="resetModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-purple-950/30 backdrop-blur-sm p-4">
+    <div class="glass-card rounded-3xl p-6 max-w-sm w-full text-center border-2 border-pink-200">
+      <h3 class="text-lg font-black text-purple-900 mb-2">確定清除所有個人紀錄嗎？</h3>
+      <p class="text-sm text-purple-700/80 mb-5">這會歸零個人持有數與歷史批次，不會影響系統基準。</p>
+      <div class="flex gap-3">
+        <button type="button" onclick="closeResetModal()" class="flex-1 py-2.5 rounded-xl bg-gray-100 text-gray-600 font-bold text-sm">取消</button>
+        <button type="button" onclick="confirmReset()" class="flex-1 py-2.5 rounded-xl bg-rose-500 text-white font-bold text-sm">確定清除</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 pt-6">
+    <header class="glass-card rounded-3xl p-5 sm:p-6 mb-5 bg-gradient-to-r from-pink-500 via-fuchsia-500 to-purple-500 text-white border-0">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+          <h1 class="text-xl sm:text-3xl font-black">祕密的偶像公主 - 卡牌抽獎紀錄與機率預測系統</h1>
+          <p class="text-xs sm:text-sm text-pink-100 mt-1">RING 1 彈・預設 0 抽・多次累加保存・無紀錄鎖定計算</p>
+        </div>
+        <div class="inline-flex bg-white/20 p-1.5 rounded-2xl self-start">
+          <button type="button" id="modePersonalBtn" onclick="setMode('personal')" class="pill-btn px-4 py-2 rounded-xl text-sm font-black bg-white text-pink-600">個人計算</button>
+          <button type="button" id="modeGlobalBtn" onclick="setMode('global')" class="pill-btn px-4 py-2 rounded-xl text-sm font-bold text-white">大數據計算</button>
+        </div>
+      </div>
+    </header>
+
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-5">
+      <div class="glass-card rounded-2xl p-4 text-center">
+        <p class="text-xs font-bold text-pink-500 mb-1" id="kpiTotalLabel">總抽數 (個人)</p>
+        <p class="text-3xl font-black text-purple-900" id="kpiTotal">0</p>
+        <p class="text-[11px] text-purple-400 mt-0.5" id="kpiTotalSub">已保存 0 次</p>
+      </div>
+      <div class="glass-card rounded-2xl p-4 text-center">
+        <p class="text-xs font-bold text-amber-600 mb-1">4★ 簽卡 (1.5%)</p>
+        <p class="text-3xl font-black text-pink-600" id="kpiSig">0</p>
+        <p class="text-xs font-bold text-amber-600 mt-0.5" id="kpiSigPct">0.0%</p>
+      </div>
+      <div class="glass-card rounded-2xl p-4 text-center">
+        <p class="text-xs font-bold text-purple-600 mb-1">4★ 普卡 (6.5%)</p>
+        <p class="text-3xl font-black text-purple-700" id="kpiNorm4">0</p>
+        <p class="text-xs font-bold text-purple-500 mt-0.5" id="kpiNorm4Pct">0.0%</p>
+      </div>
+      <div class="glass-card rounded-2xl p-4 text-center">
+        <p class="text-xs font-bold text-blue-600 mb-1">2★ / 3★ 合計</p>
+        <p class="text-3xl font-black text-blue-700" id="kpiLow">0</p>
+        <p class="text-xs font-bold text-blue-500 mt-0.5" id="kpiLowPct">0.0%</p>
+      </div>
+    </section>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 mb-5">
+      <section class="lg:col-span-6 glass-card rounded-3xl p-5 sm:p-6">
+        <div class="flex items-center justify-between gap-2 mb-4">
+          <h2 class="text-lg font-black text-purple-900">新增抽卡紀錄</h2>
+          <span id="pendingBadge" class="text-xs font-black px-3 py-1 rounded-full bg-pink-100 text-pink-600">尚未勾選卡片</span>
+        </div>
+
+        <div class="flex bg-purple-50 p-1 rounded-2xl gap-1 mb-4">
+          <button type="button" id="tabPicker" onclick="switchInputTab('picker')" class="pill-btn flex-1 py-2 rounded-xl text-xs sm:text-sm font-black bg-gradient-to-r from-pink-400 to-purple-400 text-white">點選卡表記錄</button>
+          <button type="button" id="tabStepper" onclick="switchInputTab('stepper')" class="pill-btn flex-1 py-2 rounded-xl text-xs sm:text-sm font-bold text-purple-700">快速加減數量</button>
+        </div>
+
+        <div id="panelPicker">
+          <div id="charPills" class="flex flex-wrap gap-1.5 mb-2"></div>
+          <div id="rarityPills" class="flex flex-wrap gap-1.5 mb-3"></div>
+          <div id="pickerGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-72 overflow-y-auto custom-scroll pr-1 mb-3"></div>
+          <div class="grid grid-cols-2 gap-2.5 mb-3">
+            <button type="button" onclick="commitPending()" class="pill-btn py-3 rounded-2xl bg-gradient-to-r from-pink-500 to-rose-400 text-white font-black text-sm">保存此次紀錄</button>
+            <button type="button" onclick="clearPending()" class="pill-btn py-3 rounded-2xl bg-purple-100 text-purple-700 font-bold text-sm">清空勾選</button>
+          </div>
+        </div>
+
+        <div id="panelStepper" class="hidden">
+          <div class="grid grid-cols-2 gap-3 mb-4">
+            <div class="bg-blue-50 border border-blue-200 rounded-2xl p-3 text-center">
+              <div class="text-xs font-black text-blue-700 mb-2">2★ 卡牌</div>
+              <div class="flex items-center justify-between">
+                <button type="button" onclick="stepQty('r2', -1)" class="pill-btn w-9 h-9 rounded-xl bg-white border font-black">−</button>
+                <span id="stepVal_r2" class="text-xl font-black text-blue-800">0</span>
+                <button type="button" onclick="stepQty('r2', 1)" class="pill-btn w-9 h-9 rounded-xl bg-blue-500 text-white font-black">+</button>
+              </div>
+            </div>
+            <div class="bg-purple-50 border border-purple-200 rounded-2xl p-3 text-center">
+              <div class="text-xs font-black text-purple-700 mb-2">3★ 卡牌</div>
+              <div class="flex items-center justify-between">
+                <button type="button" onclick="stepQty('r3', -1)" class="pill-btn w-9 h-9 rounded-xl bg-white border font-black">−</button>
+                <span id="stepVal_r3" class="text-xl font-black text-purple-800">0</span>
+                <button type="button" onclick="stepQty('r3', 1)" class="pill-btn w-9 h-9 rounded-xl bg-purple-500 text-white font-black">+</button>
+              </div>
+            </div>
+            <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3 text-center">
+              <div class="text-xs font-black text-amber-700 mb-2">4★ 普卡</div>
+              <div class="flex items-center justify-between">
+                <button type="button" onclick="stepQty('norm4', -1)" class="pill-btn w-9 h-9 rounded-xl bg-white border font-black">−</button>
+                <span id="stepVal_norm4" class="text-xl font-black text-amber-800">0</span>
+                <button type="button" onclick="stepQty('norm4', 1)" class="pill-btn w-9 h-9 rounded-xl bg-amber-500 text-white font-black">+</button>
+              </div>
+            </div>
+            <div class="bg-pink-50 border border-pink-300 rounded-2xl p-3 text-center">
+              <div class="text-xs font-black text-pink-600 mb-2">4★ 簽卡</div>
+              <div class="flex items-center justify-between">
+                <button type="button" onclick="stepQty('sig', -1)" class="pill-btn w-9 h-9 rounded-xl bg-white border font-black">−</button>
+                <span id="stepVal_sig" class="text-xl font-black text-pink-700">0</span>
+                <button type="button" onclick="stepQty('sig', 1)" class="pill-btn w-9 h-9 rounded-xl bg-pink-500 text-white font-black">+</button>
+              </div>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5 mb-3">
+            <button type="button" onclick="commitSteppers()" class="pill-btn py-3 rounded-2xl bg-gradient-to-r from-pink-500 to-purple-500 text-white font-black text-sm">保存此次數量紀錄</button>
+            <button type="button" onclick="resetSteppers()" class="pill-btn py-3 rounded-2xl bg-purple-100 text-purple-700 font-bold text-sm">歸零按鈕</button>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-purple-100">
+          <button type="button" id="calcStatsBtn" onclick="triggerCalculate()" disabled class="pill-btn text-xs font-black px-3.5 py-2.5 rounded-xl bg-purple-100 text-purple-400 cursor-not-allowed">計算數據（尚無紀錄）</button>
+          <div class="flex gap-1.5">
+            <button type="button" onclick="exportJsonBackup()" class="pill-btn text-xs font-bold px-3 py-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-200">匯出 JSON</button>
+            <button type="button" onclick="openResetModal()" class="pill-btn text-xs font-bold px-3 py-2 rounded-xl text-rose-500 hover:bg-rose-50">清除個人紀錄</button>
+          </div>
+        </div>
+
+        <div class="mt-3 pt-3 border-t border-purple-100">
+          <div class="flex justify-between text-[11px] font-bold text-purple-500 mb-1">
+            <span>已保存批次</span><span id="historyCountBadge">0 次</span>
+          </div>
+          <div id="historyList" class="space-y-1 max-h-24 overflow-y-auto custom-scroll text-xs"></div>
+        </div>
+      </section>
+
+      <section class="lg:col-span-6 glass-card rounded-3xl p-5 sm:p-6 flex flex-col">
+        <h2 class="text-lg font-black text-purple-900 mb-2">常態分佈曲線檢定</h2>
+        <div id="distPills" class="flex flex-wrap gap-1.5 mb-3"></div>
+        <div class="grid grid-cols-4 gap-2 mb-3 text-center">
+          <div class="bg-white rounded-xl py-2 border border-purple-100"><div class="text-[10px] text-purple-500">μ</div><div id="statMu" class="text-sm font-black">0.00</div></div>
+          <div class="bg-white rounded-xl py-2 border border-purple-100"><div class="text-[10px] text-purple-500">σ</div><div id="statSigma" class="text-sm font-black">0.00</div></div>
+          <div class="bg-white rounded-xl py-2 border border-purple-100"><div class="text-[10px] text-purple-500">實際</div><div id="statObs" class="text-sm font-black text-pink-600">0</div></div>
+          <div class="bg-white rounded-xl py-2 border border-purple-100"><div class="text-[10px] text-purple-500">Z</div><div id="statZ" class="text-sm font-black">0.00</div></div>
+        </div>
+        <div class="relative flex-1 min-h-[220px]"><canvas id="distChart"></canvas></div>
+        <div id="statZoneBadge" class="mt-3 text-center text-xs font-black py-2 px-3 rounded-xl bg-purple-50 text-purple-500">請先保存至少 1 次紀錄後再計算</div>
+      </section>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">
+      <section class="glass-card rounded-3xl p-5 sm:p-6">
+        <h2 class="text-lg font-black text-amber-700 mb-3">4★ 出現機率預測表</h2>
+        <table class="w-full text-center text-xs sm:text-sm border-separate border-spacing-y-1.5">
+          <thead><tr class="text-[11px] text-purple-500"><th class="text-left pl-2">未來抽數</th><th>4★ 普卡</th><th>4★ 簽卡</th><th class="text-right pr-2">4★ 合計</th></tr></thead>
+          <tbody id="predBody"></tbody>
+        </table>
+        <div id="ciCallout" class="mt-3 rounded-2xl p-3 bg-amber-50 text-xs font-bold text-purple-800"></div>
+      </section>
+
+      <section class="glass-card rounded-3xl p-5 sm:p-6">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-lg font-black text-rose-600">氾濫卡預警與個人 TOP 3</h2>
+          <span id="floodStatusBadge" class="text-xs font-black px-3 py-1 rounded-full bg-emerald-100 text-emerald-700">安全</span>
+        </div>
+        <div id="floodBanner" class="rounded-2xl p-3 mb-3 text-xs font-bold bg-emerald-50 text-emerald-800">目前尚未偵測到氾濫傾向。</div>
+        <table class="w-full text-xs sm:text-sm"><tbody id="topFloodBody" class="divide-y divide-rose-50"></tbody></table>
+      </section>
+    </div>
+
+    <section class="glass-card rounded-3xl p-5 sm:p-6">
+      <div class="flex items-center justify-between gap-3 mb-3">
+        <h2 class="text-lg font-black text-purple-900">RING 1 彈圖鑑收集進度</h2>
+        <span id="dexRateText" class="text-sm font-black text-pink-600">收集度 0 / 61 (0%)</span>
+      </div>
+      <div class="w-full h-3 bg-purple-100 rounded-full overflow-hidden mb-4">
+        <div id="dexProgressBar" class="h-full bg-gradient-to-r from-pink-400 to-purple-500 transition-all duration-300" style="width:0%"></div>
+      </div>
+      <div id="dexFilterPills" class="flex flex-wrap gap-2 mb-4"></div>
+      <div id="dexGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5"></div>
+    </section>
+  </div>
+
+  <script>
+    const GLOBAL_BASELINE = { total: 1250, sig: 19, norm4: 81, r3: 338, r2: 812 };
+    const STORAGE_KEY = 'idol_princess_ring1_v2';
+    const CHARACTERS = ['全部', '陽葵', '美月', '千依', '茱莉亞', '愛琉', '紡', '紡（公主版本）', '櫻', '珠希', '愛里', '琳琳'];
+    const RARITIES = ['全部星等', '4★簽卡', '4★普卡', '3★', '2★'];
+    const RING1_CARDS = [
+      { id: 'R1-S01', character: '陽葵', name: '寶石人氣螢光幻彩紅寶石（簽卡）', rarity: '4★簽卡' },
+      { id: 'R1-S02', character: '美月', name: '寶石人氣螢光幻彩藍寶石（簽卡）', rarity: '4★簽卡' },
+      { id: 'R1-S03', character: '茱莉亞', name: '寶石人氣螢光幻彩鑽石（簽卡）', rarity: '4★簽卡' },
+      { id: 'R1-S04', character: '愛琉', name: '寶石人氣螢光幻彩海藍寶石（簽卡）', rarity: '4★簽卡' },
+      { id: 'R1-S05', character: '美月', name: '友誼之星大賽藍（簽卡）', rarity: '4★簽卡' },
+      { id: 'R1-401', character: '陽葵', name: '寶石人氣螢光幻彩紅寶石', rarity: '4★普卡' },
+      { id: 'R1-402', character: '美月', name: '寶石人氣螢光幻彩藍寶石', rarity: '4★普卡' },
+      { id: 'R1-403', character: '茱莉亞', name: '寶石人氣螢光幻彩鑽石', rarity: '4★普卡' },
+      { id: 'R1-404', character: '愛琉', name: '寶石人氣螢光幻彩海藍寶石', rarity: '4★普卡' },
+      { id: 'R1-405', character: '陽葵', name: '友誼之星大賽粉紅', rarity: '4★普卡' },
+      { id: 'R1-406', character: '美月', name: '友誼之星大賽藍', rarity: '4★普卡' },
+      { id: 'R1-407', character: '櫻', name: 'Quartet STAR人氣螢光幻彩紅心玫瑰', rarity: '4★普卡' },
+      { id: 'R1-408', character: '珠希', name: 'Quartet STAR人氣螢光幻彩黑桃鮮紅', rarity: '4★普卡' },
+      { id: 'R1-409', character: '愛里', name: 'Quartet STAR人氣螢光幻彩方塊熊', rarity: '4★普卡' },
+      { id: 'R1-410', character: '琳琳', name: 'Quartet STAR人氣螢光幻彩梅花糖果', rarity: '4★普卡' },
+      { id: 'R1-411', character: '紡（公主版本）', name: '閃耀水母潔白', rarity: '4★普卡' },
+      { id: 'R1-412', character: '茱莉亞', name: '狂熱惡魔', rarity: '4★普卡' },
+      { id: 'R1-413', character: '愛琉', name: '狂熱天使', rarity: '4★普卡' },
+      { id: 'R1-414', character: '茱莉亞', name: '超可愛丹寧風', rarity: '4★普卡' },
+      { id: 'R1-415', character: '愛琉', name: '超可愛丹寧風愛心', rarity: '4★普卡' },
+      { id: 'R1-416', character: '紡', name: '童話天方夜譚', rarity: '4★普卡' },
+      { id: 'R1-417', character: '千依', name: '童話天方夜譚', rarity: '4★普卡' },
+      { id: 'R1-418', character: '陽葵', name: '清新檸檬粉紅', rarity: '4★普卡' },
+      { id: 'R1-419', character: '美月', name: '清新檸檬藍', rarity: '4★普卡' },
+      { id: 'R1-420', character: '茱莉亞', name: '生日快樂！茱莉亞', rarity: '4★普卡' },
+      { id: 'R1-421', character: '愛琉', name: '生日快樂！愛琉', rarity: '4★普卡' },
+      { id: 'R1-422', character: '琳琳', name: '生日快樂！琳琳', rarity: '4★普卡' },
+      { id: 'R1-301', character: '茱莉亞', name: '偶像公主空間Cutie Carat酷炫', rarity: '3★' },
+      { id: 'R1-302', character: '愛琉', name: '偶像公主空間Cutie Carat可愛', rarity: '3★' },
+      { id: 'R1-303', character: '陽葵', name: "偶像公主空間Poppin' Heart", rarity: '3★' },
+      { id: 'R1-304', character: '美月', name: '偶像公主空間Miracle Moon', rarity: '3★' },
+      { id: 'R1-305', character: '紡', name: '偶像公主空間Flower March', rarity: '3★' },
+      { id: 'R1-306', character: '千依', name: '偶像公主空間Love My Music', rarity: '3★' },
+      { id: 'R1-307', character: '櫻', name: '蝴蝶魔術藏青', rarity: '3★' },
+      { id: 'R1-308', character: '茱莉亞', name: '蝴蝶魔術藏青', rarity: '3★' },
+      { id: 'R1-309', character: '珠希', name: '靈感偵探白', rarity: '3★' },
+      { id: 'R1-310', character: '愛琉', name: '靈感偵探白', rarity: '3★' },
+      { id: 'R1-311', character: '陽葵', name: '心形音符', rarity: '3★' },
+      { id: 'R1-312', character: '美月', name: '星星音符', rarity: '3★' },
+      { id: 'R1-313', character: '紡', name: '四葉草音符', rarity: '3★' },
+      { id: 'R1-314', character: '美月', name: '蝴蝶魔術藏青', rarity: '3★' },
+      { id: 'R1-315', character: '陽葵', name: '靈感偵探白', rarity: '3★' },
+      { id: 'R1-316', character: '陽葵', name: '探險家', rarity: '3★' },
+      { id: 'R1-317', character: '美月', name: '探險家', rarity: '3★' },
+      { id: 'R1-318', character: '茱莉亞', name: '占卜師', rarity: '3★' },
+      { id: 'R1-319', character: '愛琉', name: '占卜師', rarity: '3★' },
+      { id: 'R1-201', character: '陽葵', name: '樂園學園2年級制服', rarity: '2★' },
+      { id: 'R1-202', character: '美月', name: '樂園學園2年級制服', rarity: '2★' },
+      { id: 'R1-203', character: '千依', name: '樂園學園2年級制服', rarity: '2★' },
+      { id: 'R1-204', character: '茱莉亞', name: '樂園學園1年級制服', rarity: '2★' },
+      { id: 'R1-205', character: '愛琉', name: '樂園學園1年級制服', rarity: '2★' },
+      { id: 'R1-206', character: '愛琉', name: '可愛偶像銀', rarity: '2★' },
+      { id: 'R1-207', character: '陽葵', name: '可愛偶像銀', rarity: '2★' },
+      { id: 'R1-208', character: '茱莉亞', name: '酷炫偶像金', rarity: '2★' },
+      { id: 'R1-209', character: '美月', name: '酷炫偶像金', rarity: '2★' },
+      { id: 'R1-210', character: '陽葵', name: '陽葵的艾姆', rarity: '2★' },
+      { id: 'R1-211', character: '美月', name: '美月的艾姆', rarity: '2★' },
+      { id: 'R1-212', character: '紡', name: '紡的艾姆', rarity: '2★' },
+      { id: 'R1-213', character: '陽葵', name: '鬱金香粉紅', rarity: '2★' },
+      { id: 'R1-214', character: '美月', name: '鬱金香藍', rarity: '2★' },
+      { id: 'R1-215', character: '紡', name: '鬱金香黃', rarity: '2★' }
+    ];
+    const DIST_OPTIONS = [
+      { key: 'sig', label: '4★簽卡 (1.5%)', rate: 0.015, color: '#EC4899', fill: 'rgba(236,72,153,0.18)' },
+      { key: 'norm4', label: '4★普卡 (6.5%)', rate: 0.065, color: '#F59E0B', fill: 'rgba(245,158,11,0.18)' },
+      { key: 'all4', label: '4★合計 (8.0%)', rate: 0.08, color: '#FB7185', fill: 'rgba(251,113,133,0.18)' },
+      { key: 'r3', label: '3★ (27.0%)', rate: 0.27, color: '#8B5CF6', fill: 'rgba(139,92,246,0.18)' },
+      { key: 'r2', label: '2★ (65.0%)', rate: 0.65, color: '#3B82F6', fill: 'rgba(59,130,246,0.18)' }
+    ];
+    const DEX_FILTERS = [
+      { key: 'ALL', label: '全部卡片' },
+      { key: 'OWNED', label: '已擁有' },
+      { key: 'MISSING', label: '未擁有' },
+      { key: 'FLOOD', label: '氾濫中 ≥3張' }
+    ];
+
+    function emptyOwned() { return Object.fromEntries(RING1_CARDS.map(c => [c.id, 0])); }
+    function loadState() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+        if (raw && raw.owned) return { owned: { ...emptyOwned(), ...raw.owned }, history: Array.isArray(raw.history) ? raw.history : [] };
+      } catch (e) {}
+      return { owned: emptyOwned(), history: [] };
+    }
+    let { owned, history } = loadState();
+    let mode = 'personal', selChar = '全部', selRarity = '全部星等', pending = {}, steppers = { r2: 0, r3: 0, norm4: 0, sig: 0 }, distKey = 'sig', dexFilter = 'ALL', chartInstance = null, toastTimer = null;
+
+    function saveState() { localStorage.setItem(STORAGE_KEY, JSON.stringify({ owned, history })); }
+    function showToast(msg, warn = false) {
+      const el = document.getElementById('toast'), inner = document.getElementById('toastInner');
+      inner.textContent = msg;
+      inner.className = `px-5 py-3 rounded-2xl shadow-xl border text-sm font-bold ${warn ? 'bg-white text-rose-600 border-rose-200' : 'bg-white text-pink-600 border-pink-200'}`;
+      el.classList.remove('-translate-y-24', 'opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('-translate-y-24', 'opacity-0'), 2200);
+    }
+    function openResetModal() { const m = document.getElementById('resetModal'); m.classList.remove('hidden'); m.classList.add('flex'); }
+    function closeResetModal() { const m = document.getElementById('resetModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+    function confirmReset() { owned = emptyOwned(); history = []; pending = {}; saveState(); closeResetModal(); renderAll(); showToast('已清除所有個人紀錄'); }
+
+    function getPersonalStats() {
+      let total = 0, sig = 0, norm4 = 0, r3 = 0, r2 = 0;
+      RING1_CARDS.forEach(c => { const q = Number(owned[c.id] || 0); total += q; if (c.rarity === '4★簽卡') sig += q; else if (c.rarity === '4★普卡') norm4 += q; else if (c.rarity === '3★') r3 += q; else r2 += q; });
+      return { total, sig, norm4, r3, r2 };
+    }
+    function getActiveStats() {
+      const p = getPersonalStats();
+      return mode === 'global' ? { total: GLOBAL_BASELINE.total + p.total, sig: GLOBAL_BASELINE.sig + p.sig, norm4: GLOBAL_BASELINE.norm4 + p.norm4, r3: GLOBAL_BASELINE.r3 + p.r3, r2: GLOBAL_BASELINE.r2 + p.r2 } : p;
+    }
+
+    function setMode(m) { mode = m; renderAll(); }
+    function switchInputTab(t) {
+      document.getElementById('panelPicker').classList.toggle('hidden', t !== 'picker');
+      document.getElementById('panelStepper').classList.toggle('hidden', t !== 'stepper');
+    }
+
+    function renderFilterPills() {
+      document.getElementById('charPills').innerHTML = CHARACTERS.map(ch => `<button type="button" onclick="selChar='${ch}'; renderFilterPills(); renderPickerGrid();" class="pill-btn px-2.5 py-1 rounded-full text-[11px] font-bold ${selChar === ch ? 'bg-pink-500 text-white' : 'bg-white text-purple-700 border border-purple-100'}">${ch}</button>`).join('');
+      document.getElementById('rarityPills').innerHTML = RARITIES.map(r => `<button type="button" onclick="selRarity='${r}'; renderFilterPills(); renderPickerGrid();" class="pill-btn px-2.5 py-1 rounded-full text-[11px] font-bold ${selRarity === r ? 'bg-purple-500 text-white' : 'bg-white text-purple-700 border border-purple-100'}">${r}</button>`).join('');
+    }
+    function adjustPending(id, d) { const n = Math.max(0, (pending[id] || 0) + d); if (n === 0) delete pending[id]; else pending[id] = n; renderPickerGrid(); updatePendingBadge(); }
+    function clearPending() { pending = {}; renderPickerGrid(); updatePendingBadge(); }
+    function updatePendingBadge() { const n = Object.values(pending).reduce((a, b) => a + b, 0); document.getElementById('pendingBadge').textContent = n ? `已勾選 ${n} 張` : '尚未勾選卡片'; }
+    function renderPickerGrid() {
+      const list = RING1_CARDS.filter(c => (selChar === '全部' || c.character === selChar) && (selRarity === '全部星等' || c.rarity === selRarity));
+      document.getElementById('pickerGrid').innerHTML = list.map(c => {
+        const q = pending[c.id] || 0;
+        return `<div class="rounded-2xl p-2.5 border ${q ? 'bg-pink-50 border-pink-400' : 'bg-white border-purple-100'}"><div class="flex justify-between text-[10px] font-bold mb-1"><span>${c.rarity}</span><span class="text-purple-400">${c.character}</span></div><div class="text-[11px] font-bold h-8 overflow-hidden mb-2">${c.name}</div><div class="flex justify-between"><button type="button" onclick="adjustPending('${c.id}',-1)" class="w-7 h-7 rounded-lg bg-purple-50 font-black">−</button><span class="text-xs font-black text-pink-600">${q}</span><button type="button" onclick="adjustPending('${c.id}',1)" class="w-7 h-7 rounded-lg bg-pink-500 text-white font-black">+</button></div></div>`;
+      }).join('');
+    }
+    function commitPending() {
+      const entries = Object.entries(pending).filter(([, q]) => q > 0);
+      if (!entries.length) return showToast('請先勾選至少 1 張卡片', true);
+      let total = 0;
+      entries.forEach(([id, q]) => { owned[id] = (owned[id] || 0) + q; total += q; });
+      history.unshift({ time: new Date().toLocaleString('zh-TW', { hour12: false }), total, type: '卡表點選' });
+      pending = {}; saveState(); updatePendingBadge(); renderAll(); showToast(`已保存此次紀錄（${total} 張）`);
+    }
+    function stepQty(k, d) { steppers[k] = Math.max(0, steppers[k] + d); document.getElementById('stepVal_' + k).textContent = steppers[k]; }
+    function resetSteppers() { steppers = { r2: 0, r3: 0, norm4: 0, sig: 0 }; Object.keys(steppers).forEach(k => document.getElementById('stepVal_' + k).textContent = '0'); }
+    function commitSteppers() {
+      const sum = Object.values(steppers).reduce((a, b) => a + b, 0);
+      if (!sum) return showToast('請先增加至少 1 張數量', true);
+      const map = [['2★', steppers.r2], ['3★', steppers.r3], ['4★普卡', steppers.norm4], ['4★簽卡', steppers.sig]];
+      map.forEach(([r, q]) => { const pool = RING1_CARDS.filter(c => c.rarity === r); for (let i = 0; i < q; i++) { const pick = pool[Math.floor(Math.random() * pool.length)]; owned[pick.id] = (owned[pick.id] || 0) + 1; } });
+      history.unshift({ time: new Date().toLocaleString('zh-TW', { hour12: false }), total: sum, type: '快速數量' });
+      resetSteppers(); saveState(); renderAll(); showToast(`已保存此次數量紀錄（${sum} 張）`);
+    }
+
+    function triggerCalculate() {
+      const p = getPersonalStats();
+      if (mode === 'personal' && p.total === 0) return showToast('目前尚無個人紀錄，無法計算', true);
+      renderStatsAndCharts(); showToast('已完成計算');
+    }
+    function updateCalcButtonState() {
+      const p = getPersonalStats(), btn = document.getElementById('calcStatsBtn'), disabled = mode === 'personal' && p.total === 0;
+      btn.disabled = disabled;
+      btn.className = disabled ? 'pill-btn text-xs font-black px-3.5 py-2.5 rounded-xl bg-purple-100 text-purple-400 cursor-not-allowed' : 'pill-btn text-xs font-black px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-500 text-white';
+      btn.textContent = disabled ? '計算數據（尚無紀錄）' : `計算數據（${getActiveStats().total} 抽）`;
+    }
+    function renderHistory() {
+      document.getElementById('historyCountBadge').textContent = `${history.length} 次`;
+      document.getElementById('historyList').innerHTML = history.length ? history.slice(0, 10).map((h, i) => `<div class="flex justify-between bg-purple-50/70 rounded-xl px-3 py-1.5"><span>#${history.length - i} ${h.time}・${h.type}</span><span class="font-black">${h.total} 張</span></div>`).join('') : '<p class="text-purple-400 italic">尚無紀錄</p>';
+    }
+    function renderKPIs() {
+      const s = getActiveStats(), pct = v => s.total ? ((v / s.total) * 100).toFixed(1) + '%' : '0.0%';
+      document.getElementById('kpiTotalLabel').textContent = mode === 'personal' ? '總抽數 (個人)' : '總抽數 (大數據含個人)';
+      document.getElementById('kpiTotalSub').textContent = mode === 'personal' ? `已保存 ${history.length} 次` : '含系統基準 1,250 抽';
+      document.getElementById('kpiTotal').textContent = s.total;
+      document.getElementById('kpiSig').textContent = s.sig; document.getElementById('kpiSigPct').textContent = pct(s.sig);
+      document.getElementById('kpiNorm4').textContent = s.norm4; document.getElementById('kpiNorm4Pct').textContent = pct(s.norm4);
+      document.getElementById('kpiLow').textContent = s.r2 + s.r3; document.getElementById('kpiLowPct').textContent = pct(s.r2 + s.r3);
+    }
+    function renderDistPills() {
+      document.getElementById('distPills').innerHTML = DIST_OPTIONS.map(o => `<button type="button" onclick="distKey='${o.key}'; renderDistPills(); renderStatsAndCharts();" class="pill-btn px-2.5 py-1 rounded-full text-[11px] font-bold ${distKey === o.key ? 'text-white' : 'bg-white text-purple-700 border border-purple-100'}" style="${distKey === o.key ? `background:${o.color}` : ''}">${o.label}</button>`).join('');
+    }
+    function normalPdf(x, mu, sigma) { return sigma > 0 ? Math.exp(-0.5 * ((x - mu) / sigma) ** 2) / (sigma * Math.sqrt(2 * Math.PI)) : 0; }
+    function renderStatsAndCharts() {
+      const s = getActiveStats(), opt = DIST_OPTIONS.find(o => o.key === distKey);
+      const obs = distKey === 'all4' ? s.sig + s.norm4 : s[distKey], mu = s.total * opt.rate, sigma = Math.sqrt(s.total * opt.rate * (1 - opt.rate)), z = sigma > 0 ? (obs - mu) / sigma : 0;
+      document.getElementById('statMu').textContent = mu.toFixed(2); document.getElementById('statSigma').textContent = sigma.toFixed(2);
+      document.getElementById('statObs').textContent = obs; document.getElementById('statZ').textContent = z.toFixed(2);
+      document.getElementById('statZoneBadge').textContent = s.total ? `Z-Score = ${z.toFixed(2)}（樣本 ${s.total} 抽）` : '請先保存至少 1 次紀錄後再計算';
+
+      const labels = [], data = [];
+      if (s.total > 0 && sigma > 0) {
+        for (let k = Math.max(0, Math.floor(mu - 3.5 * sigma)); k <= Math.ceil(mu + 3.5 * sigma); k++) { labels.push(String(k)); data.push(normalPdf(k, mu, sigma)); }
+      } else { for (let k = 0; k <= 10; k++) { labels.push(String(k)); data.push(0); } }
+      if (chartInstance) chartInstance.destroy();
+      chartInstance = new Chart(document.getElementById('distChart'), {
+        type: 'line',
+        data: { labels, datasets: [{ data, borderColor: opt.color, backgroundColor: opt.fill, fill: true, tension: 0.35, pointRadius: labels.map(l => Number(l) === obs && s.total > 0 ? 6 : 0) }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { display: false } } } }
+      });
+
+      const pStr = (p, n) => ((1 - (1 - p) ** n) * 100).toFixed(1) + '%';
+      document.getElementById('predBody').innerHTML = [5, 10, 20, 30, 50].map(n => `<tr class="bg-white/90"><td class="py-2 pl-2 text-left font-black">未來 ${n} 抽</td><td>${pStr(0.065, n)}</td><td>${pStr(0.015, n)}</td><td class="pr-2 text-right font-black">${pStr(0.08, n)}</td></tr>`).join('');
+      document.getElementById('ciCallout').textContent = s.total ? `累積 ${s.total} 抽，理論 4★ 約 ${(s.total * 0.08).toFixed(1)} 張（實際 ${s.sig + s.norm4} 張）。` : '尚無抽卡紀錄';
+
+      const ranked = RING1_CARDS.map(c => ({ ...c, count: Number(owned[c.id] || 0) })).filter(c => c.count > 0).sort((a, b) => b.count - a.count).slice(0, 3);
+      const flood = ranked.length && ranked[0].count >= 3;
+      document.getElementById('floodStatusBadge').textContent = flood ? '氾濫警戒' : '安全';
+      document.getElementById('floodBanner').textContent = flood ? `注意！「${ranked[0].name}」已重複 ${ranked[0].count} 張。` : '目前尚未偵測到氾濫傾向。';
+      document.getElementById('topFloodBody').innerHTML = ranked.length ? ranked.map((c, i) => `<tr><td class="py-2 font-black">#${i + 1}</td><td class="py-2">${c.name}</td><td class="py-2 text-center">${c.rarity}</td><td class="py-2 text-right font-black">${c.count} 張</td></tr>`).join('') : '<tr><td class="py-4 text-center text-purple-400">尚無個人持有卡片紀錄</td></tr>';
+    }
+    function adjustDex(id, d) { owned[id] = Math.max(0, (owned[id] || 0) + d); saveState(); renderAll(); }
+    function renderDexFilters() {
+      document.getElementById('dexFilterPills').innerHTML = DEX_FILTERS.map(f => `<button type="button" onclick="dexFilter='${f.key}'; renderDexFilters(); renderDexGrid();" class="pill-btn px-3 py-1.5 rounded-full text-xs font-bold ${dexFilter === f.key ? 'bg-pink-500 text-white' : 'bg-white text-purple-700 border border-purple-100'}">${f.label}</button>`).join('');
+    }
+    function renderDexGrid() {
+      const col = RING1_CARDS.filter(c => (owned[c.id] || 0) > 0).length, pct = ((col / RING1_CARDS.length) * 100).toFixed(0);
+      document.getElementById('dexRateText').textContent = `收集度 ${col} / ${RING1_CARDS.length} (${pct}%)`;
+      document.getElementById('dexProgressBar').style.width = `${pct}%`;
+      const list = RING1_CARDS.filter(c => { const q = owned[c.id] || 0; return dexFilter === 'OWNED' ? q > 0 : dexFilter === 'MISSING' ? q === 0 : dexFilter === 'FLOOD' ? q >= 3 : true; });
+      document.getElementById('dexGrid').innerHTML = list.map(c => {
+        const q = owned[c.id] || 0;
+        return `<div class="rounded-2xl p-2.5 border ${q ? 'bg-white border-pink-200' : 'bg-slate-50 border-slate-200 opacity-75'}"><div class="flex justify-between text-[10px] font-bold mb-1"><span>${c.rarity}</span><span class="text-purple-400">${c.character}</span></div><div class="text-[11px] font-bold h-8 overflow-hidden mb-2">${c.name}</div><div class="flex justify-between"><button type="button" onclick="adjustDex('${c.id}',-1)" class="w-6 h-6 rounded-lg bg-purple-50 font-black">−</button><span class="text-xs font-black">${q}</span><button type="button" onclick="adjustDex('${c.id}',1)" class="w-6 h-6 rounded-lg bg-pink-500 text-white font-black">+</button></div></div>`;
+      }).join('');
+    }
+    function exportJsonBackup() {
+      const blob = new Blob([JSON.stringify({ owned, history, exportedAt: new Date().toISOString() }, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'idol_princess_ring1_backup.json'; a.click();
+      showToast('已匯出 JSON 備份檔');
+    }
+    function renderAll() { renderKPIs(); updateCalcButtonState(); renderHistory(); renderStatsAndCharts(); renderDexGrid(); }
+
+    renderFilterPills(); renderPickerGrid(); renderDistPills(); renderDexFilters(); renderAll();
+  </script>
+</body>
+</html>
